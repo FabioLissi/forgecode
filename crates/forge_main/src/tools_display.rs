@@ -49,7 +49,8 @@ pub fn format_tools(agent_tools: &[ToolName], overview: &ToolsOverview) -> Info 
             // Truncate error message for readability in list view
             // Use 'mcp show <name>' for full error details
             let truncated_error = if error.len() > 80 {
-                format!("{}...", &error[..77])
+                let chars_collected: String = error.chars().take(77).collect();
+                format!("{}...", chars_collected)
             } else {
                 error.clone()
             };

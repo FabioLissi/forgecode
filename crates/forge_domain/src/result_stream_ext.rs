@@ -904,8 +904,8 @@ mod tests {
 </forge_tool_call>"#;
 
         let messages = vec![
-            Ok(ChatCompletionMessage::default().content(Content::part(&xml_content[0..30]))),
-            Ok(ChatCompletionMessage::default().content(Content::part(&xml_content[30..]))),
+            Ok(ChatCompletionMessage::default().content(Content::part(&xml_content.chars().take(30).collect::<String>()))),
+            Ok(ChatCompletionMessage::default().content(Content::part(&xml_content.chars().skip(30).collect::<String>()))),
             // These messages come after tool interruption but contain usage updates
             Ok(ChatCompletionMessage::default().content(Content::part(" ignored content"))),
             // Final message with the actual usage - this is always sent last

@@ -1213,6 +1213,89 @@ mod tests {
     }
 
     #[test]
+    fn test_range_from_search_match_multibyte_chars() {
+        // Test that from_search_match correctly handles multi-byte UTF-8 characters.
+        // The '→' arrow character is 3 bytes in UTF-8.
+        let source = "line1\n→hello\nline3"; // Line 1 has multi-byte char at start
+        // 0-based: line 1 (the second line, "→hello")
+        let search_match = SearchMatch { start_line: 1, end_line: 1 };
+
+        let range = super::Range::from_search_match(source, &search_match);
+        
+        // This should NOT panic - range should be at valid char boundaries
+        let actual = &source[range.start..range.end()];
+        let expected = "→hello";
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_range_from_search_match_multibyte_chars_first_line() {
+        // Test multi-byte chars on the first line - affects start_pos calculation
+        let source = "→start\nline2\nline3"; // Line 0 starts with multi-byte char
+        // 0-based: line 2 (third line)
+        let search_match = SearchMatch { start_line: 2, end_line: 2 };
+
+        let range = super::Range::from_search_match(source, &search_match);
+        
+        // This should NOT panic - range should be at valid char boundaries
+        let actual = &source[range.start..range.end()];
+        let expected = "line3";
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_range_from_search_match_multibyte_chars_multi_line() {
+        // Test multi-byte chars spanning multiple lines
+        let source = "line1\n→hello\nworld→"; // Multi-byte chars on lines 1 and 2
+        // 0-based: lines 1-2 (second and third lines)
+        let search_match = SearchMatch { start_line: 1, end_line: 2 };
+
+        let range = super::Range::from_search_match(source, &search_match);
+        
+        // This should NOT panic - range should be at valid char boundaries
+        let actual = &source[range.start..range.end()];
+        let expected = "→hello\nworld→";
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_apply_replacement_with_multibyte_chars() {
+        // Test the full patch operation with multi-byte characters
+        let source = "fn test() {\n    // → arrow comment\n}";
+        let search = Some("    // → arrow comment".to_string());
+        let operation = PatchOperation::Replace;
+        let content = "    // ← changed arrow";
+
+        let result = super::apply_replacement(
+            source.to_string(),
+            super::compute_range(source, search.as_deref(), &operation).unwrap(),
+            &operation,
+            content,
+        );
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "fn test() {\n    // ← changed arrow\n}");
+    }
+
+    #[test]
+    fn test_apply_replacement_unicode_no_panic() {
+        // This test reproduces the char boundary bug scenario.
+        // The '→' character is 3 bytes (0xE2 0x86 0x92).
+        // If byte positions are calculated incorrectly, slicing will panic.
+        let source = "use std::sync::Arc;\n\nuse async_trait::async_trait;\n// Some docs with → arrow\nfn test() {}";
+        let search = Some("// Some docs with → arrow".to_string());
+        let operation = PatchOperation::Replace;
+        let content = "// Updated docs";
+
+        // This should not panic on char boundary
+        let range = super::compute_range(source, search.as_deref(), &operation).unwrap();
+        let result = super::apply_replacement(source.to_string(), range, &operation, content);
+        assert!(result.is_ok());
+    }
+
+    #[test]
     fn test_apply_replacement_with_out_of_bounds_range_returns_error() {
         let source = "short";
         // Simulate a bad range that exceeds source length

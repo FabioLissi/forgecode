@@ -30,10 +30,13 @@ impl AsRef<str> for ApiKey {
 /// # Returns
 /// * A truncated version of the key for safe display
 pub fn truncate_key(key: &str) -> String {
-    if key.len() <= 20 {
+    let char_count = key.chars().count();
+    if char_count <= 20 {
         key.to_string()
     } else {
-        format!("{}...{}", &key[..=12], &key[key.len() - 4..])
+        let first_13: String = key.chars().take(13).collect();
+        let last_4: String = key.chars().skip(char_count - 4).collect();
+        format!("{}...{}", first_13, last_4)
     }
 }
 
@@ -153,3 +156,50 @@ pub struct RefreshToken(String);
 )]
 #[serde(transparent)]
 pub struct AccessToken(String);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_truncate_key_short_key() {
+        // Key shorter than 20 chars should not be truncated
+        let key = "sk-short-key";
+        assert_eq!(truncate_key(key), "sk-short-key");
+    }
+
+    #[test]
+    fn test_truncate_key_long_ascii_key() {
+        // Long ASCII key should be truncated
+        let key = "sk-abcdefghijklmnopqrstuvwxyz";
+        assert_eq!(truncate_key(key), "sk-abcdefghij...wxyz");
+    }
+
+    #[test]
+    fn test_truncate_key_multibyte_chars_no_panic() {
+        // Multi-byte UTF-8 characters (→ = 3 bytes, 1 char)
+        let key = "sk-12345678→→→→→abcdef";
+        // 10 (sk-12345678) + 5 arrows (5 chars) + 6 (abcdef) = 21 chars
+        let result = truncate_key(key);
+        assert_eq!(result, "sk-12345678→→...cdef");
+    }
+
+    #[test]
+    fn test_truncate_key_emoji_chars_no_panic() {
+        // Emoji characters (🔑 = 4 bytes, 1 char)
+        let key = "sk-12345678🔑🔑🔑🔑🔑abcd";
+        // 10 (sk-12345678) + 5 emojis (5 chars) + 4 (abcd) = 19 chars, not truncated
+        let result = truncate_key(key);
+        assert_eq!(result, "sk-12345678🔑🔑🔑🔑🔑abcd");
+    }
+
+    #[test]
+    fn test_truncate_key_21_chars() {
+        // Exactly 21 chars should trigger truncation
+        // First 13 chars: sk-12345678901
+        // Last 4 chars from 21 chars: positions 17-20 = "56ab"
+        let key = "sk-1234567890123456ab";
+        let result = truncate_key(key);
+        assert_eq!(result, "sk-1234567890...56ab");
+    }
+}
